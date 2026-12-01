@@ -59,24 +59,40 @@ function(combo_static_module tgt)
     set(_obj "${_dir}/${tgt}_module.o")
     set(_exp "${_dir}/${tgt}_exports.txt")
 
+    # Private archives = the ones in COMBO_STATIC_PRIVATE_ARCHIVE_TARGETS that this module actually
+    # links, directly or through another private archive (torch -> yaml-cpp, ...). Only those: e.g.
+    # on Switch the games don't link ZAPDLib, and it must not be dragged into that build.
     set(_private "")
     set(_private_deps "")
-    foreach(_p IN LISTS COMBO_STATIC_PRIVATE_ARCHIVE_TARGETS)
-        if(TARGET ${_p})
-            get_target_property(_type ${_p} TYPE)
-            get_target_property(_imported ${_p} IMPORTED)
-            if(_type STREQUAL "STATIC_LIBRARY" AND NOT _imported)
-                list(APPEND _private "$<TARGET_FILE:${_p}>")
-                list(APPEND _private_deps ${_p})
-                target_compile_options(${_p} PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-gnu-unique>)
-            endif()
+    get_target_property(_queue ${tgt} LINK_LIBRARIES)
+    while(_queue)
+        list(POP_FRONT _queue _p)
+        if(NOT _p IN_LIST COMBO_STATIC_PRIVATE_ARCHIVE_TARGETS OR _p IN_LIST _private_deps OR NOT TARGET ${_p})
+            continue()
         endif()
-    endforeach()
+        get_target_property(_type ${_p} TYPE)
+        get_target_property(_imported ${_p} IMPORTED)
+        if(NOT _type STREQUAL "STATIC_LIBRARY" OR _imported)
+            continue()
+        endif()
+        list(APPEND _private "$<TARGET_FILE:${_p}>")
+        list(APPEND _private_deps ${_p})
+        target_compile_options(${_p} PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-gnu-unique>)
+        get_target_property(_sub ${_p} LINK_LIBRARIES)
+        if(_sub)
+            list(APPEND _queue ${_sub})
+        endif()
+    endwhile()
+    message(STATUS "COMBO_STATIC: ${tgt} embeds private copies of: ${_private_deps}")
 
-    # The module's link deps, minus what the executable handles itself: libultraship (whole-archive,
-    # first), the private archives (inside the module object), and generator expressions such as
-    # $<TARGET_OBJECTS:pathconf> (linked explicitly where needed).
-    set(_skip libultraship ${COMBO_STATIC_PRIVATE_ARCHIVE_TARGETS})
+    # The module's link deps, minus libultraship (whole-archive, first) and generator expressions
+    # such as $<TARGET_OBJECTS:pathconf> (linked explicitly where needed).
+    # The private archives STAY in this list even though their code is already inside the module
+    # object: linking them is how CMake carries their own dependencies (ZAPDLib -> libpng, ...) to
+    # the executable, resolved in the right directory scope. Their members are never actually
+    # pulled: everything the modules use from them is defined (locally) in the module objects, so
+    # no undefined reference is left for these archives to satisfy.
+    set(_skip libultraship)
     set(_deps "")
     get_target_property(_libs ${tgt} LINK_LIBRARIES)
     foreach(_l IN LISTS _libs)
