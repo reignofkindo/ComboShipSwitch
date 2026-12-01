@@ -9,6 +9,10 @@ name: Build (Switch)
 # Toolchain image and dependency tweaks mirror timschneeb/Shipwright-Switch's build-switch job.
 
 on:
+  # Runs on every push to the port branch (the "Run workflow" button only appears once this file
+  # is on the default branch).
+  push:
+    branches: [switch-port]
   workflow_dispatch:
   workflow_call:
 
