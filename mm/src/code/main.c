@@ -44,7 +44,10 @@ AudioMgr sAudioMgr;
 static s32 sBssPad;
 PadMgr gPadMgr;
 
-#ifdef __SWITCH__
+#if defined(__SWITCH__) && !defined(COMBO_BUILD)
+// ComboShip: only needed for the socket/nxlink init below, which the launcher owns under
+// COMBO_BUILD. Including it here would also clash: mm's precompiled header defines the decomp's
+// u64/s64 (long long) before libnx's switch/types.h redefines them (long).
 #include <switch.h>
 #endif
 
