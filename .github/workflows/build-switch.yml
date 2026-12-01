@@ -49,12 +49,27 @@ jobs:
       - name: Check it is really one executable
         run: |
           exe=$(find build-static -name ComboShip -type f -perm -u+x | head -n1)
+          echo "Game/engine shared libraries loaded at runtime (expect none):"
           ! ldd "$exe" | grep -E 'libsoh|lib2ship|libultraship|comboui'
-          nm "$exe" | grep -c ' t gSaveContext$' || true
+          echo "Private gSaveContext copies (expect 2, one per game):"
+          nm "$exe" | grep -cE ' [bdBD] gSaveContext$'
+      - name: Generate port archives (soh.o2r, 2ship.o2r)
+        # Built from the repo's own assets (no ROM needed) and stamped with this commit's version, so
+        # they always match the NRO from the switch job of the same run. A soh.o2r/2ship.o2r from any
+        # other build fails the exact-version check on launch.
+        run: |
+          cmake --build build-static --target GenerateSohOtr Generate2ShipOtr -j 4
+          ls -la soh/soh.o2r mm/2ship.o2r
       - uses: actions/upload-artifact@v4
         with:
           name: ComboShip-linux-static
           path: build-static/combo/ComboShip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ComboShip-port-archives
+          path: |
+            soh/soh.o2r
+            mm/2ship.o2r
 
   switch:
     runs-on: ubuntu-latest

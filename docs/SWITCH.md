@@ -78,11 +78,17 @@ CI: `.github/workflows/build-switch.yml`.
 ```
 sdmc:/switch/comboship/
 ├── ComboShip.nro
-├── soh.o2r        (port archive, from a PC build: GenerateSohOtr)
-├── 2ship.o2r      (port archive, from a PC build: Generate2ShipOtr)
+├── soh.o2r        (port archive: CI artifact "ComboShip-port-archives", same run as the NRO)
+├── 2ship.o2r      (port archive: same artifact)
 ├── oot.o2r        (or oot-mq.o2r: your OoT ROM, extracted on PC)
 └── mm.o2r         (your MM ROM, extracted on PC)
 ```
+
+`soh.o2r`/`2ship.o2r` must match the NRO's version **exactly** (`1.<soh pin>.<mm pin>`, from
+`upstream-pins.json`), so take them from the same CI run. `oot.o2r`/`mm.o2r` only need the same major
+version (ComboShip's epoch, currently 1), so any current desktop ComboShip can make them. Note: the
+version checks don't run on the very first (fresh-install) launch, so a mismatch first shows on the
+second launch.
 
 There's no in-app ROM extraction on Switch, same as SoH/2Ship's Switch builds. If an archive is
 missing, ComboShip shows an error applet listing what's needed and exits. The easiest way to get the
