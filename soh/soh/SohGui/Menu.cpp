@@ -728,7 +728,12 @@ void Menu::DrawElement() {
     bool autoFocus = CVarGetInteger(CVAR_SETTING("Menu.SearchAutofocus"), 0);
     ImGui::BeginChild("Header Selection", headerSelSize,
                       ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysAutoResize,
+#ifdef __SWITCH__
+                      // Shipwright-Switch: no horizontal scrollbar on the header (controller-only UI).
                       ImGuiWindowFlags_NoTitleBar);
+#else
+                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_HorizontalScrollbar);
+#endif
     uint8_t curIndex = 0;
     for (auto& label : menuOrder) {
         if (curIndex != 0) {
