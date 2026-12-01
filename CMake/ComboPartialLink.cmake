@@ -17,6 +17,8 @@
 #   PRIVATE_ARCHIVES ';'-list of archives the module gets a PRIVATE copy of, exactly as each game
 #                    .so/.dll statically embeds its own today (ZAPDLib, OTRExporter, torch, ...).
 #                    Only members the module actually references are pulled.
+#   WHOLE_PRIVATE_ARCHIVES ';'-list of private archives to embed WHOLE (self-registering code such
+#                    as OTRExporter's exporters, which the shared build links --whole-archive)
 #   OUT_OBJECT       localized relocatable object to produce
 #   OUT_EXPORTS      text file: one combo-ABI symbol per line (strong, default visibility)
 #
@@ -48,7 +50,7 @@ if(PRIVATE_ARCHIVES)
 endif()
 execute_process(
     COMMAND "${LINKER}" -r --force-group-allocation -o "${_combined}"
-            --whole-archive "${MODULE_ARCHIVE}" --no-whole-archive
+            --whole-archive "${MODULE_ARCHIVE}" ${WHOLE_PRIVATE_ARCHIVES} --no-whole-archive
             ${_private_args}
     RESULT_VARIABLE _rc
     ERROR_VARIABLE _err)

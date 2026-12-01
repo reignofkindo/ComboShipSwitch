@@ -264,6 +264,12 @@ add_library(${PROJECT_NAME} STATIC ${ALL_FILES})
 
 add_executable(ZAPD ExecutableMain.cpp)
 target_link_libraries(ZAPD ${PROJECT_NAME})
+if(COMBO_STATIC)
+	# ZAPDLib only names OTRExporter plainly under COMBO_STATIC (see ZAPD_OTREXPORTER_LINK below);
+	# the standalone ZAPD tool still needs every self-registering exporter, so link it whole here.
+	target_link_options(ZAPD PRIVATE "LINKER:--whole-archive,$<TARGET_FILE:OTRExporter>,--no-whole-archive")
+	add_dependencies(ZAPD OTRExporter)
+endif()
 
 
 
@@ -349,6 +355,15 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 	${PNG_PNG_INCLUDE_DIR}/
 	.
 	)
+
+# ComboShip COMBO_STATIC: link OTRExporter as a plain dependency; each game embeds it --whole-archive
+# inside its own partial link instead (CMake/ComboStatic.cmake). Raw --whole-archive flags here
+# would also force a second, global copy into the single executable.
+if(COMBO_STATIC)
+	set(ZAPD_OTREXPORTER_LINK OTRExporter)
+else()
+	set(ZAPD_OTREXPORTER_LINK -Wl,--whole-archive $<TARGET_LINKER_FILE_DIR:OTRExporter>/$<TARGET_LINKER_FILE_NAME:OTRExporter> -Wl,--no-whole-archive)
+endif()
 
 if(MSVC)
     if("${CMAKE_VS_PLATFORM_NAME}" STREQUAL "x64")
@@ -467,7 +482,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
        set(THREADS_PREFER_PTHREAD_FLAG ON)
        find_package(Threads REQUIRED)
        set(ADDITIONAL_LIBRARY_DEPENDENCIES
-               -Wl,--whole-archive $<TARGET_LINKER_FILE_DIR:OTRExporter>/$<TARGET_LINKER_FILE_NAME:OTRExporter> -Wl,--no-whole-archive
+               ${ZAPD_OTREXPORTER_LINK}
                "libultraship;"
                PNG::PNG
                Threads::Threads
@@ -481,7 +496,7 @@ else()
 	set(THREADS_PREFER_PTHREAD_FLAG ON)
 	find_package(Threads REQUIRED)
 	set(ADDITIONAL_LIBRARY_DEPENDENCIES
-		-Wl,--whole-archive $<TARGET_LINKER_FILE_DIR:OTRExporter>/$<TARGET_LINKER_FILE_NAME:OTRExporter> -Wl,--no-whole-archive
+		${ZAPD_OTREXPORTER_LINK}
 		"libultraship;"
 		PNG::PNG
 		${CMAKE_DL_LIBS}

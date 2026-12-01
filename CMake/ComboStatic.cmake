@@ -42,6 +42,19 @@ endif()
 # members a module references are pulled into its partial link.
 set(COMBO_STATIC_PRIVATE_ARCHIVE_TARGETS
     ZAPDLib OTRExporter storm torch yaml-cpp BinaryTools N64Graphics tinyxml2 zlibstatic)
+# Of those, the ones a module must embed WHOLE: they register themselves from static constructors
+# that nothing references (OTRExporter's exporters), which the shared build gets by linking them
+# --whole-archive. Under COMBO_STATIC, ZAPD names OTRExporter as a plain dependency instead
+# (ZAPDTR/ZAPD/CMakeLists.txt), and the --whole-archive happens here, inside each module.
+set(COMBO_STATIC_WHOLE_ARCHIVE_TARGETS OTRExporter)
+
+# Nothing is dlopen'ed in a single executable. On Switch there is no libdl at all, but the
+# platform still reports CMAKE_DL_LIBS=dl; drop it from module deps and the executable.
+if(COMBO_STATIC AND CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    set(COMBO_DL_LIBS "")
+else()
+    set(COMBO_DL_LIBS ${CMAKE_DL_LIBS})
+endif()
 
 # combo_static_module(<target>)
 # Call at the END of the module's own CMakeLists (same directory that defined it): its link
@@ -63,6 +76,7 @@ function(combo_static_module tgt)
     # links, directly or through another private archive (torch -> yaml-cpp, ...). Only those: e.g.
     # on Switch the games don't link ZAPDLib, and it must not be dragged into that build.
     set(_private "")
+    set(_private_whole "")
     set(_private_deps "")
     get_target_property(_queue ${tgt} LINK_LIBRARIES)
     while(_queue)
@@ -75,7 +89,11 @@ function(combo_static_module tgt)
         if(NOT _type STREQUAL "STATIC_LIBRARY" OR _imported)
             continue()
         endif()
-        list(APPEND _private "$<TARGET_FILE:${_p}>")
+        if(_p IN_LIST COMBO_STATIC_WHOLE_ARCHIVE_TARGETS)
+            list(APPEND _private_whole "$<TARGET_FILE:${_p}>")
+        else()
+            list(APPEND _private "$<TARGET_FILE:${_p}>")
+        endif()
         list(APPEND _private_deps ${_p})
         target_compile_options(${_p} PRIVATE $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-gnu-unique>)
         get_target_property(_sub ${_p} LINK_LIBRARIES)
@@ -93,6 +111,9 @@ function(combo_static_module tgt)
     # pulled: everything the modules use from them is defined (locally) in the module objects, so
     # no undefined reference is left for these archives to satisfy.
     set(_skip libultraship)
+    if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+        list(APPEND _skip dl -ldl)
+    endif()
     set(_deps "")
     get_target_property(_libs ${tgt} LINK_LIBRARIES)
     foreach(_l IN LISTS _libs)
@@ -114,6 +135,7 @@ function(combo_static_module tgt)
             "-DMODULE_NAME=${tgt}"
             "-DMODULE_ARCHIVE=$<TARGET_FILE:${tgt}>"
             "-DPRIVATE_ARCHIVES=${_private}"
+            "-DWHOLE_PRIVATE_ARCHIVES=${_private_whole}"
             "-DOUT_OBJECT=${_obj}"
             "-DOUT_EXPORTS=${_exp}"
             -P "${CMAKE_SOURCE_DIR}/CMake/ComboPartialLink.cmake"
