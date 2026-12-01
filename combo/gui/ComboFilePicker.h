@@ -13,6 +13,9 @@
 #include <windows.h>
 #include <commdlg.h>
 #pragma comment(lib, "comdlg32") // GetOpenFileNameA — comboui doesn't otherwise link comdlg32
+#elif defined(__SWITCH__)
+// No desktop dialog helpers on Switch (pfd spawns zenity/kdialog via fork/exec). Browse is reported
+// unavailable; ROM archives are generated on a PC and copied to the SD card instead (docs/SWITCH.md).
 #else
 #include "portable-file-dialogs.h"
 #include <cstdlib>
@@ -26,6 +29,8 @@ namespace ComboFilePicker {
 inline bool Available() {
 #ifdef _WIN32
     return true;
+#elif defined(__SWITCH__)
+    return false;
 #else
     static const bool sAvailable = pfd::settings::available();
     return sAvailable;
@@ -48,6 +53,11 @@ inline std::string PickFile(const char* title, const char* winFilter, const std:
     if (GetOpenFileNameA(&ofn)) {
         return std::string(file);
     }
+    return std::string();
+#elif defined(__SWITCH__)
+    (void)title;
+    (void)winFilter;
+    (void)pfdFilters;
     return std::string();
 #else
     (void)winFilter;

@@ -8,7 +8,11 @@
 // the module name is irrelevant.
 #include <cstdio>
 
-#ifdef _WIN32
+#if defined(COMBO_STATIC)
+// Single-executable build (Nintendo Switch; optional on Linux): every module is linked into the
+// launcher and the combo ABI is looked up in a generated table instead (CMake/ComboStatic.cmake).
+extern "C" void* Combo_StaticLookup(const char* name);
+#elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -21,7 +25,10 @@
 #endif
 
 inline void* Combo_ResolveSym(const char* module, const char* name) {
-#ifdef _WIN32
+#if defined(COMBO_STATIC)
+    (void)module;
+    return Combo_StaticLookup(name);
+#elif defined(_WIN32)
     char dll[64];
     snprintf(dll, sizeof(dll), "%s.dll", module);
     HMODULE h = GetModuleHandleA(dll);

@@ -226,7 +226,8 @@ set(ALL_FILES
 ################################################################################
 # Target
 ################################################################################
-add_library(${PROJECT_NAME} SHARED ${ALL_FILES})
+# ComboShip: SHARED normally, STATIC under COMBO_STATIC (CMake/ComboStatic.cmake).
+add_library(${PROJECT_NAME} ${COMBO_MODULE_LIBTYPE} ${ALL_FILES})
 target_compile_definitions(${PROJECT_NAME} PRIVATE SOH_BUILD_DLL)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
@@ -844,7 +845,8 @@ else()
     target_link_libraries(${PROJECT_NAME} PRIVATE "${ADDITIONAL_LIBRARY_DEPENDENCIES}")
 endif()
 
-if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch")
+# ComboShip: the combo executable is the only NRO (combo/CMakeLists.txt).
+if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch" AND NOT COMBO_STATIC)
 
 nx_generate_nacp(Ship.nacp
    NAME "Ship of Harkinian"
@@ -873,3 +875,7 @@ wut_create_wuhb(${PROJECT_NAME}
 INSTALL(FILES ${CMAKE_CURRENT_BINARY_DIR}/soh.rpx ${CMAKE_CURRENT_BINARY_DIR}/soh.wuhb DESTINATION . COMPONENT ship)
 
 endif()
+
+# ComboShip: COMBO_STATIC single-executable packaging of this module (no-op otherwise). Must stay
+# last: it snapshots this target's link libraries. See CMake/ComboStatic.cmake.
+combo_static_module(${PROJECT_NAME})

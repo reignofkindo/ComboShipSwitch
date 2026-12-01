@@ -230,6 +230,16 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 add_compile_definitions(CONTROLLERBUTTONS_T=uint32_t)
 add_compile_definitions(COMBO_BUILD)
 
+# Single-executable mode (Nintendo Switch; optional on Linux). Sets COMBO_MODULE_LIBTYPE /
+# COMBO_LUS_LIBTYPE, so it must come before libultraship and the game subdirectories.
+include(CMake/ComboStatic.cmake)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # From Shipwright-Switch: devkitA64's newlib hides fwrite_unlocked once libultraship applies
+    # _POSIX_C_SOURCE=200809L to spdlog; spdlog's own symbol check runs before that define exists.
+    set(SPDLOG_FWRITE_UNLOCKED OFF CACHE BOOL "" FORCE)
+endif()
+
 find_package(Python3 REQUIRED)
 
 ################################################################################
@@ -382,6 +392,12 @@ if(MSVC)
 endif()
 
 target_compile_definitions(torch INTERFACE YAML_CPP_STATIC_DEFINE)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # From Shipwright-Switch: devkitA64's newlib only declares fseeko/ftello with a POSIX 2001+
+    # feature macro; torch's bundled miniz uses them.
+    target_compile_definitions(torch PRIVATE _POSIX_C_SOURCE=200809L)
+endif()
 
 # ComboShip: torch/N64Graphics carry StringHelper/CRC64/stbi_* copies that must not bind to LUS's.
 if(NOT MSVC)

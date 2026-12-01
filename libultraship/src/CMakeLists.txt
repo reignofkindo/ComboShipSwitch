@@ -1,6 +1,11 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/cvars.cmake)
 
-add_library(libultraship SHARED)
+# ComboShip: SHARED for the multi-module desktop build; STATIC under COMBO_STATIC (single executable,
+# e.g. Nintendo Switch). COMBO_LUS_LIBTYPE is set by CMake/ComboStatic.cmake at the top level.
+if(NOT DEFINED COMBO_LUS_LIBTYPE)
+    set(COMBO_LUS_LIBTYPE SHARED)
+endif()
+add_library(libultraship ${COMBO_LUS_LIBTYPE})
 set_target_properties(libultraship PROPERTIES PREFIX "")
 set_property(TARGET libultraship PROPERTY CXX_STANDARD 20)
 # Need to set C11 for libgfxd (_Alignas)

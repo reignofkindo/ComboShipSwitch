@@ -42,7 +42,7 @@ set(COMBOUI_SOURCES
     gui/ComboTimersWindow.cpp
     gui/ComboCosmeticsSync.cpp
 )
-add_library(comboui SHARED ${COMBOUI_SOURCES})
+add_library(comboui ${COMBO_MODULE_LIBTYPE} ${COMBOUI_SOURCES})
 set_target_properties(comboui PROPERTIES PREFIX "")
 # ImGui's std::string InputText helper ships in the fetched tree but not in libultraship's ImGui
 # target. GetProperties re-exports imgui_SOURCE_DIR here (FetchContent ran in libultraship's scope).
@@ -77,6 +77,7 @@ target_include_directories(comboui PRIVATE
 )
 target_link_libraries(comboui PRIVATE libultraship)
 add_dependencies(comboui libultraship)
+combo_static_module(comboui)  # COMBO_STATIC only; see CMake/ComboStatic.cmake
 
 # Source files
 set(COMBO_SOURCES
@@ -102,6 +103,12 @@ target_compile_definitions(ComboShip PRIVATE COMBO_RELEASE_VERSION="${COMBO_RELE
 # Mirrors soh's linkage (SDL2_net::SDL2_net-static on the static-md triplet, plain otherwise). We do
 # NOT link SDL2main here — ComboShip provides its own main().
 find_package(SDL2 REQUIRED)
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # devkitPro portlibs ship SDL2_net as a pkg-config file only (same as soh/CMakeLists.txt).
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(COMBO_SDL2NET REQUIRED IMPORTED_TARGET SDL2_net)
+    target_link_libraries(ComboShip PRIVATE PkgConfig::COMBO_SDL2NET SDL2::SDL2)
+else()
 find_package(SDL2_net REQUIRED)
 # SDL2_net before SDL2: a static libSDL2_net.a needs SDL2 symbols resolved by what FOLLOWS it on
 # the link line, and Linux's default --as-needed would otherwise drop the earlier libSDL2.so.
@@ -109,6 +116,7 @@ if(TARGET SDL2_net::SDL2_net-static)
     target_link_libraries(ComboShip PRIVATE SDL2_net::SDL2_net-static SDL2::SDL2)
 else()
     target_link_libraries(ComboShip PRIVATE SDL2_net::SDL2_net SDL2::SDL2)
+endif()
 endif()
 
 # Add dependencies to ensure games are built first
@@ -119,12 +127,38 @@ add_dependencies(ComboShip
     comboui
 )
 
+# ─── COMBO_STATIC: one executable (Nintendo Switch; optional on Linux) ──────────────────────────
+# Links libultraship + the localized soh/2ship/comboui module objects into ComboShip and replaces
+# dlsym with a generated lookup table. See CMake/ComboStatic.cmake and docs/SWITCH.md.
+combo_static_link(ComboShip)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+    # newlib has no pathconf(); libstdc++'s <filesystem> needs one. soh/mm build this object for
+    # their own (former) executables; the combo executable is now the one that needs it.
+    if(TARGET pathconf)
+        target_sources(ComboShip PRIVATE $<TARGET_OBJECTS:pathconf>)
+    endif()
+
+    nx_generate_nacp(ComboShip.nacp
+        NAME "ComboShip"
+        AUTHOR "ComboShip contributors"
+        VERSION "${COMBO_RELEASE_VERSION}"
+    )
+    nx_create_nro(ComboShip
+        NACP ComboShip.nacp
+        ICON ${CMAKE_CURRENT_SOURCE_DIR}/switch/icon.jpg
+    )
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ComboShip.nro DESTINATION . COMPONENT combo)
+endif()
+
 # ComboShip: standalone HEADLESS cross-world seed generator/validator (combo/ComboRandoHeadless.cpp).
 # Loads soh.dll/2ship.dll at runtime and drives the rando-only headless init + cross-world fill — no
 # window, ResourceManager, audio, or ComboShip.exe boot. Console tool; links only nlohmann_json since
 # CrossWorldRando.h is header-only. Run from x64/<config> (next to the game DLLs).
 # EXCLUDE_FROM_ALL: a dev/validation tool most builders don't need, so it's kept out of the default
 # build entirely — build it explicitly with `cmake --build <dir> --target comborando` when wanted.
+# (dlopen-based, so not available in the COMBO_STATIC single-executable build.)
+if(NOT COMBO_STATIC)
 add_executable(comborando EXCLUDE_FROM_ALL ComboRandoHeadless.cpp)
 target_include_directories(comborando PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(comborando PRIVATE nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
@@ -135,6 +169,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/x64/Debug"
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/x64/Release"
     )
+endif()
 endif()
 
 # Windows-specific settings
@@ -165,7 +200,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         target_link_options(ComboShip PRIVATE
             $<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS;/ENTRY:mainCRTStartup>)
     endif()
-else()
+elseif(NOT COMBO_STATIC)
     # ComboShip Linux/macOS: the games' shared objects land in their own build dirs; mirror the
     # Windows single-deploy-dir layout by symlinking them beside the launcher, whose loader dlopens
     # ./libsoh.so etc. from its own directory (cwd == exe dir at runtime). Symlinks, not copies:
