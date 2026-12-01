@@ -6,16 +6,26 @@
 #   OPUSFILE_LIBRARY     - Path to the opusfile library
 #   OPUSFILE_LIBRARIES   - Full list of libraries to link (opusfile, opus, ogg)
 
+# pkg-config hints (devkitPro portlibs ship opusfile.pc; from 2ship2harkinian-Switch-PAL).
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(PC_OPUSFILE QUIET opusfile)
+endif()
+
 # Search for the OpusFile header
 find_path(OPUSFILE_INCLUDE_DIR
     NAMES opusfile.h
+    HINTS ${PC_OPUSFILE_INCLUDE_DIRS}
     PATHS /usr/include/opus /usr/local/include/opus /opt/local/include/opus /opt/homebrew/include/opus
+    # Cross toolchains (Switch) re-root PATHS under their sysroot, so also try <prefix>/include/opus.
+    PATH_SUFFIXES opus
     DOC "Directory where opusfile.h is located"
 )
 
 # Search for the OpusFile library
 find_library(OPUSFILE_LIBRARY
     NAMES opusfile
+    HINTS ${PC_OPUSFILE_LIBRARY_DIRS}
     DOC "Path to the libopusfile library"
 )
 
