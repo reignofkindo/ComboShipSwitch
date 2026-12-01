@@ -6,6 +6,9 @@
 #include "ship/config/ConsoleVariable.h"
 #include "ship/utils/StringHelper.h"
 #include "ship/controller/controldeck/ControlDeck.h"
+#ifdef __SWITCH__
+#include "ship/port/switch/SwitchController.h"
+#endif
 
 namespace Ship {
 SDLGyroMapping::SDLGyroMapping(uint8_t portIndex, float sensitivity, float neutralPitch, float neutralYaw,
@@ -20,6 +23,18 @@ void SDLGyroMapping::Recalibrate() {
                                                  ->GetControlDeck()
                                                  ->GetConnectedPhysicalDeviceManager()
                                                  ->GetConnectedSDLGamepadsForPort(mPortIndex)) {
+#ifdef __SWITCH__
+        int playerIndex = SwitchController::GetDeviceSlot(instanceId);
+        if (playerIndex >= 0 && playerIndex < 8) {
+            float pitch = 0.0f, yaw = 0.0f, roll = 0.0f;
+            if (SwitchController::GetInstance().ReadGyro(static_cast<uint8_t>(playerIndex), pitch, yaw, roll)) {
+                mNeutralPitch = pitch;
+                mNeutralYaw = yaw;
+                mNeutralRoll = roll;
+                return;
+            }
+        }
+#else
         if (!SDL_GameControllerHasSensor(gamepad, SDL_SENSOR_GYRO)) {
             continue;
         }
@@ -33,6 +48,7 @@ void SDLGyroMapping::Recalibrate() {
         mNeutralYaw = gyroData[1];
         mNeutralRoll = gyroData[2];
         return;
+#endif
     }
 
     // if we didn't find a gyro device zero everything out
@@ -42,16 +58,29 @@ void SDLGyroMapping::Recalibrate() {
 }
 
 void SDLGyroMapping::UpdatePad(float& x, float& y) {
+#ifndef __SWITCH__
     if (Context::GetRawInstance()->GetControlDeck()->GamepadGameInputBlocked()) {
         x = 0;
         y = 0;
         return;
     }
+#endif
 
     for (const auto& [instanceId, gamepad] : Context::GetRawInstance()
                                                  ->GetControlDeck()
                                                  ->GetConnectedPhysicalDeviceManager()
                                                  ->GetConnectedSDLGamepadsForPort(mPortIndex)) {
+#ifdef __SWITCH__
+        int playerIndex = SwitchController::GetDeviceSlot(instanceId);
+        if (playerIndex >= 0 && playerIndex < 8) {
+            float pitch = 0.0f, yaw = 0.0f, roll = 0.0f;
+            if (SwitchController::GetInstance().ReadGyro(static_cast<uint8_t>(playerIndex), pitch, yaw, roll)) {
+                x = (pitch - mNeutralPitch) * mSensitivity;
+                y = (yaw - mNeutralYaw) * mSensitivity;
+                return;
+            }
+        }
+#else
         if (!SDL_GameControllerHasSensor(gamepad, SDL_SENSOR_GYRO)) {
             continue;
         }
@@ -64,6 +93,7 @@ void SDLGyroMapping::UpdatePad(float& x, float& y) {
         x = (gyroData[0] - mNeutralPitch) * mSensitivity;
         y = (gyroData[1] - mNeutralYaw) * mSensitivity;
         return;
+#endif
     }
 
     // if we didn't find a gyro device zero everything out

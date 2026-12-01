@@ -2,6 +2,9 @@
 #include <SDL2/SDL.h>
 #include "ship/Context.h"
 #include "ship/controller/controldeck/ControlDeck.h"
+#ifdef __SWITCH__
+#include "ship/port/switch/SwitchController.h"
+#endif
 #include "ship/window/Window.h"
 #include "ship/window/gui/Gui.h"
 
@@ -46,5 +49,9 @@ void SDLAddRemoveDeviceEventHandler::UpdateElement() {
             window->GetGui()->RefreshImGuiGamepads();
         }
     }
+
+#ifdef __SWITCH__
+    SwitchController::Update();
+#endif
 }
 } // namespace Ship

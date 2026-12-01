@@ -16,9 +16,18 @@
 #include "ship/window/gui/resource/GuiTextureFactory.h"
 #include "ship/window/gui/resource/GuiTexture.h"
 
+#ifdef __SWITCH__
+#include "ship/port/switch/SwitchImpl.h"
+#include "ship/port/switch/SwitchKeyboard.h"
+#endif
+
 namespace Ship {
 #define TOGGLE_BTN ImGuiKey_F1
 #define TOGGLE_PAD_BTN ImGuiKey_GamepadBack
+// For controllers without a Back/Minus button (e.g. N64 controller):
+// hold Start and press R to open the menu; once open, R alone closes it
+#define TOGGLE_PAD_COMBO_HOLD ImGuiKey_GamepadStart
+#define TOGGLE_PAD_COMBO_BTN ImGuiKey_GamepadR1
 
 Gui::Gui(std::vector<std::shared_ptr<GuiWindow>> guiWindows) : mNeedsConsoleVariableSave(false) {
     mGameOverlay = std::make_shared<GameOverlay>();
@@ -78,6 +87,11 @@ void Gui::Init() {
     mImGuiIo->Fonts->AddFontFromMemoryCompressedBase85TTF(fontawesome_compressed_data_base85, iconFontSize,
                                                           &iconsConfig, sIconsRanges);
 
+#ifdef __SWITCH__
+    Ship::Switch::Keyboard::Create();
+    Ship::Switch::ImGuiSetupFont(mImGuiIo->Fonts);
+#endif
+
 #if defined(__ANDROID__)
     // Scale everything by 2 for Android
     ImGui::GetStyle().ScaleAllSizes(2.0f);
@@ -108,7 +122,13 @@ void Gui::Init() {
     RegisterResourceFactories();
 
     ImGuiWMInit();
+#ifdef __SWITCH__
+    ImGui::GetStyle().ScaleAllSizes(2);
+#endif
     ImGuiBackendInit();
+#ifdef __SWITCH__
+    Ship::Switch::ApplyOverclock();
+#endif
 }
 
 ImGuiContext* Gui::GetImGuiContext() {
@@ -255,13 +275,16 @@ void Gui::DrawMenu() {
 
     ImGui::DockSpace(dockId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None | ImGuiDockNodeFlags_NoDockingInCentralNode);
 
-    if (ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
-        (ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false) &&
-         Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0))) {
-        if ((ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) && GetMenu()) {
+    const bool controllerNav =
+        Ship::Context::GetRawInstance()->GetConsoleVariables()->GetInteger(CVAR_IMGUI_CONTROLLER_NAV, 0);
+    const bool padComboToggle = controllerNav && ImGui::IsKeyPressed(TOGGLE_PAD_COMBO_BTN, false) &&
+                                (ImGui::IsKeyDown(TOGGLE_PAD_COMBO_HOLD) || GetMenuOrMenubarVisible());
+    const bool padToggle = (controllerNav && ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) || padComboToggle;
+
+    if (ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || padToggle) {
+        if ((ImGui::IsKeyPressed(ImGuiKey_Escape, false) || padToggle) && GetMenu()) {
             GetMenu()->ToggleVisibility();
-        } else if ((ImGui::IsKeyPressed(TOGGLE_BTN, false) || ImGui::IsKeyPressed(TOGGLE_PAD_BTN, false)) &&
-                   GetMenuBar()) {
+        } else if ((ImGui::IsKeyPressed(TOGGLE_BTN, false) || padToggle) && GetMenuBar()) {
             GetMenuBar()->ToggleVisibility();
         }
         Ship::Context::GetRawInstance()->GetWindow()->GetMouseStateManager()->UpdateMouseCapture();
@@ -318,12 +341,30 @@ void Gui::StartFrame() {
     ImGuiBackendNewFrame();
     ImGuiWMNewFrame();
     ImGui::NewFrame();
+
+    /* Workaround: ImGui does not trigger the on-screen keyboard for activate events from controllers (text boxes).
+     * If PreferTweak is set on an element, we pretend to be using a keyboard to activate textboxes. */
+    {
+        ImGuiContext& g = *GImGui;
+        if (g.NavActivateId != 0 && g.NavInputSource == ImGuiInputSource_Gamepad &&
+            (g.NavActivateFlags & ImGuiActivateFlags_PreferTweak)) {
+            g.NavInputSource = ImGuiInputSource_Keyboard;
+        }
+    }
+
+#ifdef __SWITCH__
+    Switch::Keyboard::Update();
+#endif
 }
 
 void Gui::EndFrame() {
     // Draw the ImGui "viewports" which are the floating windows.
     ImGui::Render();
-    ImGuiRenderDrawData(ImGui::GetDrawData());
+    ImDrawData* drawData = ImGui::GetDrawData();
+#ifdef __SWITCH__
+    drawData->DisplayPos.y += Switch::Keyboard::GetYOffset();
+#endif
+    ImGuiRenderDrawData(drawData);
     ImGui::EndFrame();
 }
 
