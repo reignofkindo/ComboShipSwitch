@@ -1,0 +1,93 @@
+name: Build (Switch)
+
+# Nintendo Switch homebrew build: the COMBO_STATIC single executable packed as ComboShip.nro, plus
+# a desktop-Linux COMBO_STATIC build of the same single-executable layout. The Linux job is the
+# cheaper signal: it exercises the partial-link/localize/symbol-table pipeline
+# (CMake/ComboStatic.cmake) with the real modules on a machine where the result can actually run.
+# See docs/SWITCH.md.
+#
+# Toolchain image and dependency tweaks mirror timschneeb/Shipwright-Switch's build-switch job.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  linux-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libusb-dev libusb-1.0-0-dev libsdl2-dev libsdl2-net-dev libpng-dev libglew-dev \
+            nlohmann-json3-dev libtinyxml2-dev libspdlog-dev ninja-build \
+            libogg-dev libopus-dev opus-tools libopusfile-dev libvorbis-dev \
+            libzip-dev zipcmp zipmerge ziptool
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@v1.2.22
+        with:
+          save: ${{ github.event_name == 'push' }}
+          key: ${{ runner.os }}-linux-static-ccache-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-linux-static-ccache-${{ github.ref }}
+            ${{ runner.os }}-linux-static-ccache
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure (COMBO_STATIC)
+        run: >
+          cmake -B build-static -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DCOMBO_STATIC=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build-static --target ComboShip -j 4
+      - name: Check it is really one executable
+        run: |
+          exe=$(find build-static -name ComboShip -type f -perm -u+x | head -n1)
+          ! ldd "$exe" | grep -E 'libsoh|lib2ship|libultraship|comboui'
+          nm "$exe" | grep -c ' t gSaveContext$' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ComboShip-linux-static
+          path: build-static/combo/ComboShip
+
+  switch:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:20260219
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y python3 python3-pip ninja-build wget
+          # devkitPro's tinyxml2 is too old for libultraship (same as Shipwright-Switch).
+          dkp-pacman -R --noconfirm switch-tinyxml2 || true
+          pip install --break-system-packages cryptography
+          wget -q https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.sh -O /tmp/cmake.sh
+          sh /tmp/cmake.sh --prefix=/usr/local/ --exclude-subdir
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@v1.2.22
+        with:
+          save: ${{ github.event_name == 'push' }}
+          key: nx-ccache-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            nx-ccache-${{ github.ref }}
+            nx-ccache
+      - name: Configure
+        # No LTO: COMBO_STATIC partially links each module with ld -r, which needs real object code.
+        run: >
+          cmake -B build-switch -S . -G Ninja
+          -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake
+          -DCMAKE_BUILD_TYPE=Release
+          -DENABLE_SCRIPTING=0
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build-switch --target ComboShip_nro -j 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ComboShip-switch
+          path: |
+            build-switch/combo/ComboShip.nro
+            build-switch/combo/ComboShip.elf

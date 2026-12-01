@@ -33,6 +33,9 @@ ComboShip builds on **Windows** (below), **macOS** (below) and **Linux** — see
 [`docs/BUILDING_LINUX.md`](docs/BUILDING_LINUX.md) for Linux build, run and
 AppImage packaging instructions.
 
+**Nintendo Switch** support is experimental and lives in [`docs/SWITCH.md`](docs/SWITCH.md) (single
+executable via `COMBO_STATIC`, homebrew `.nro`).
+
 ### Windows
 
 **Prerequisites** — Windows 10/11 (x64), Visual Studio 2022 (MSVC, with C++20 / C23 support), CMake 3.26 or newer.
