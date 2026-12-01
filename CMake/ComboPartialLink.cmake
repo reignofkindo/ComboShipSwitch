@@ -60,7 +60,8 @@ endif()
 #      Num: Value Size Type Bind Vis Ndx Name
 #    keep   = DEFAULT visibility, any binding. Stays global, which is exactly what the shared build
 #             does: hidden symbols are private to the module, default ones are process-wide.
-#             - strong (GLOBAL) default symbols are the combo ABI (COMBO_EXPORT) -> lookup table;
+#             - strong (GLOBAL) default C symbols are the combo ABI (COMBO_EXPORT) -> lookup table;
+#               strong default C++ (mangled) ones are NOT kept: see below;
 #             - WEAK default symbols are vague-linkage instantiations from headers that force
 #               default visibility (libstdc++'s namespace std, ...). The dynamic linker merges
 #               these across modules at runtime; leaving them global lets the static link merge
@@ -85,9 +86,20 @@ function(_combo_classify_symbols obj out_keep out_strong out_nonlocal)
             endif()
             list(APPEND _all "${_name}")
             if(_vis STREQUAL "DEFAULT")
-                list(APPEND _keep "${_name}")
                 if(_bind STREQUAL "GLOBAL")
-                    list(APPEND _strong "${_name}")
+                    # The combo ABI is extern "C" only (every COMBO_EXPORT is), and the launcher
+                    # looks exports up by their plain C names. A strong default-visibility C++
+                    # (mangled) definition therefore comes from a bundled library that forces
+                    # default visibility on its classes - e.g. ZAPDTR's tinyxml2 (TINYXML2_LIB)
+                    # inside each game's private ZAPD copy - and two games' strong copies would
+                    # collide. Localize it: each module keeps its private copy, like everything
+                    # else it embeds.
+                    if(NOT _name MATCHES "^_Z")
+                        list(APPEND _keep "${_name}")
+                        list(APPEND _strong "${_name}")
+                    endif()
+                else()
+                    list(APPEND _keep "${_name}")
                 endif()
             endif()
         endif()
