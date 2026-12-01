@@ -317,7 +317,41 @@ FetchContent_MakeAvailable(dr_libs)
 find_package(SDL2)
 set(SDL2-INCLUDE ${SDL2_INCLUDE_DIRS})
 
-find_package(SDL2_net)
+if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch")
+    # On Nintendo Switch portlibs provide only a pkg-config file.
+    # Use PkgConfig to discover include/lib and create IMPORTED targets
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SDL2NET_PKG QUIET SDL2_net)
+        if(SDL2NET_PKG_FOUND)
+            message(STATUS "Found SDL2_net via pkg-config: ${SDL2NET_PKG_VERSION}")
+
+            # expose include dirs similar to Find module
+            set(SDL2-NET-INCLUDE ${SDL2NET_PKG_INCLUDE_DIRS})
+
+            # Create imported interface targets so existing link lines keep working.
+            if(NOT TARGET "SDL2_net::SDL2_net")
+                add_library("SDL2_net::SDL2_net" INTERFACE IMPORTED)
+                set_target_properties("SDL2_net::SDL2_net" PROPERTIES
+                    INTERFACE_LINK_LIBRARIES "${SDL2NET_PKG_LIBRARIES}"
+                    INTERFACE_INCLUDE_DIRECTORIES "${SDL2NET_PKG_INCLUDE_DIRS}"
+                )
+            endif()
+
+            if(NOT TARGET "SDL2_net::SDL2_net-static")
+                add_library("SDL2_net::SDL2_net-static" INTERFACE IMPORTED)
+                set_target_properties("SDL2_net::SDL2_net-static" PROPERTIES
+                    INTERFACE_LINK_LIBRARIES "${SDL2NET_PKG_LIBRARIES}"
+                    INTERFACE_INCLUDE_DIRECTORIES "${SDL2NET_PKG_INCLUDE_DIRS}"
+                )
+            endif()
+
+            set(SDL2_net_FOUND TRUE)
+        endif()
+    endif()
+else()
+    find_package(SDL2_net)
+endif()
 
 if(NOT SDL2_net_FOUND)
     message(STATUS "SDL2_net not found (it's possible the version installed is too old).")
@@ -547,6 +581,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
             $<$<COMPILE_LANGUAGE:C>:
                 -Werror-implicit-function-declaration
                 -Wno-incompatible-pointer-types
+				-Wno-int-conversion
             >
             $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>
             $<$<COMPILE_LANGUAGE:CXX>:
@@ -690,10 +725,21 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     find_package(Threads REQUIRED)
     set(ADDITIONAL_LIBRARY_DEPENDENCIES
         "libultraship;"
+        "torch;"
+		"SDL2_net::SDL2_net-static"
         SDL2::SDL2
         -lglad
         Threads::Threads
+        -lvorbisfile
+        -lvorbisenc
+        -lvorbis
+        -logg
+        -lopusfile
+        -lopus
     )
+	target_include_directories(${PROJECT_NAME} PRIVATE
+			${DEVKITPRO}/portlibs/switch/include/opus
+	)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "CafeOS")
     find_package(SDL2 REQUIRED)
     set(ADDITIONAL_LIBRARY_DEPENDENCIES
@@ -803,7 +849,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "NintendoSwitch")
 nx_generate_nacp(Ship.nacp
    NAME "Ship of Harkinian"
    AUTHOR "${PROJECT_TEAM}"
-   VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}"
+   VERSION "${PROJECT_VERSION_CACHE}"
 )
 
 nx_create_nro(soh

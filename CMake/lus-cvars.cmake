@@ -18,4 +18,6 @@ set(CVAR_GAME_OVERLAY_FONT "${CVAR_PREFIX_SETTING}.OverlayFont")
 set(CVAR_MENU_BAR_OPEN "${CVAR_PREFIX_SETTING}.OpenMenuBar")
 set(CVAR_PREFIX_CONTROLLERS "${CVAR_PREFIX_SETTING}.Controllers")
 set(CVAR_PREFIX_ADVANCED_RESOLUTION "${CVAR_PREFIX_SETTING}.AdvancedResolution")
+# ComboShip/Switch: one shared libultraship reads one name, so both games use SoH's settings-prefixed one.
+set(CVAR_SWITCH_PERF_MODE "${CVAR_PREFIX_SETTING}.SwitchPerfMode")
 include("libultraship/cmake/cvars.cmake")

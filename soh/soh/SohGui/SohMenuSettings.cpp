@@ -9,6 +9,10 @@
 #include <ship/controller/controldeck/ControlDeck.h>
 #include <ship/Context.h>
 
+#ifdef __SWITCH__
+#include <ship/port/switch/SwitchImpl.h>
+#endif
+
 extern "C" {
 #include "include/z64audio.h"
 #include "variables.h"
@@ -59,6 +63,18 @@ static const std::map<int32_t, const char*> bootSequenceLabels = {
     { BOOTSEQUENCE_FILESELECT, "File Select" }, { BOOTSEQUENCE_DEBUGWARPSCREEN, "Debug Warp Screen" },
     { BOOTSEQUENCE_WARPPOINT, "Warp Point" },
 };
+
+#ifdef __SWITCH__
+    static const std::map<int32_t, const char*> switchPerformanceProfiles = {
+        { Ship::MAXIMUM, SWITCH_CPU_PROFILES[Ship::MAXIMUM] },
+        { Ship::HIGH, SWITCH_CPU_PROFILES[Ship::HIGH] },
+        { Ship::BOOST, SWITCH_CPU_PROFILES[Ship::BOOST] },
+        { Ship::STOCK, SWITCH_CPU_PROFILES[Ship::STOCK] },
+        { Ship::POWERSAVINGM1, SWITCH_CPU_PROFILES[Ship::POWERSAVINGM1] },
+        { Ship::POWERSAVINGM2, SWITCH_CPU_PROFILES[Ship::POWERSAVINGM2] },
+        { Ship::POWERSAVINGM3, SWITCH_CPU_PROFILES[Ship::POWERSAVINGM3] }
+    };
+#endif
 
 const char* GetGameVersionString(uint32_t index) {
     uint32_t gameVersion = ResourceMgr_GetGameVersion(index);
@@ -138,7 +154,6 @@ void SohMenu::AddMenuSettings() {
                      .Tooltip("Changes the Theme of the Menu Widgets.")
                      .ComboMap(menuThemeOptions)
                      .DefaultIndex(Colors::LightBlue));
-#if not defined(__SWITCH__) and not defined(__WIIU__)
     AddWidget(path, "Menu Controller Navigation", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_IMGUI_CONTROLLER_NAV)
         .RaceDisable(false)
@@ -164,7 +179,8 @@ void SohMenu::AddMenuSettings() {
             "Sets the opacity of the background of the port menu."));
 
     AddWidget(path, "General Settings", WIDGET_SEPARATOR_TEXT);
-    AddWidget(path, "Cursor Always Visible", WIDGET_CVAR_CHECKBOX)
+#if not defined(__SWITCH__) and not defined(__WIIU__)
+     AddWidget(path, "Cursor Always Visible", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_SETTING("CursorVisibility"))
         .RaceDisable(false)
         .Callback([](WidgetInfo& info) {
@@ -191,8 +207,9 @@ void SohMenu::AddMenuSettings() {
         .Options(CheckboxOptions().Tooltip(
             "Search input box gets autofocus when visible. Does not affect using other widgets."));
     AddWidget(path, "Reset Button Combination:", WIDGET_CVAR_BTN_SELECTOR)
-        .CVar("gSettings.ResetBtn")
-        .Options(BtnSelectorOptions().DefaultValue(BTN_CUSTOM_MODIFIER2));
+            .CVar("gSettings.ResetBtn")
+            .Options(BtnSelectorOptions().DefaultValue(BTN_CUSTOM_MODIFIER2));
+#if not defined(__SWITCH__) and not defined(__WIIU__)
     AddWidget(path, "Open App Files Folder", WIDGET_BUTTON)
         .RaceDisable(false)
         .Callback([](WidgetInfo& info) {
@@ -200,7 +217,20 @@ void SohMenu::AddMenuSettings() {
             SDL_OpenURL(std::string("file:///" + std::filesystem::absolute(filesPath).string()).c_str());
         })
         .Options(ButtonOptions().Tooltip("Opens the folder that contains the save and mods folders, etc."));
-
+#endif
+#ifdef __SWITCH__
+    AddWidget(path, "Hardware", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "Switch performance mode", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_SWITCH_PERF_MODE)
+        .RaceDisable(false)
+        .Callback([](WidgetInfo& info) {
+            Ship::Switch::ApplyOverclock();
+        })
+        .Options(ComboboxOptions()
+                     .DefaultIndex(Ship::MAXIMUM)
+                     .ComboMap(switchPerformanceProfiles)
+                     .Tooltip("Sets the Nintendo Switch CPU performance profile."));
+#endif
     AddWidget(path, "Boot", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Boot Sequence", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_SETTING("BootSequence"))
@@ -334,10 +364,12 @@ void SohMenu::AddMenuSettings() {
     path.sidebarName = "Graphics";
     AddSidebarEntry("Settings", "Graphics", 3);
     AddWidget(path, "Graphics Options", WIDGET_SEPARATOR_TEXT);
+#ifndef __SWITCH__
     AddWidget(path, "Toggle Fullscreen", WIDGET_BUTTON)
         .RaceDisable(false)
         .Callback([](WidgetInfo& info) { Ship::Context::GetRawInstance()->GetWindow()->ToggleFullscreen(); })
         .Options(ButtonOptions().Tooltip("Toggles Fullscreen On/Off."));
+#endif
     AddWidget(path, "Internal Resolution", WIDGET_CVAR_SLIDER_FLOAT)
         .CVar(CVAR_INTERNAL_RESOLUTION)
         .RaceDisable(false)
@@ -435,8 +467,15 @@ void SohMenu::AddMenuSettings() {
     // Controls
     path.sidebarName = "Controls";
     path.column = SECTION_COLUMN_1;
-    AddSidebarEntry("Settings", "Controls", 2);
+    AddSidebarEntry("Settings", "Controls", 1);
+    AddWidget(path, "Refresh Devices", WIDGET_BUTTON)
+        .Callback([](WidgetInfo& info) {
+            Ship::Context::GetRawInstance()->GetControlDeck()->GetConnectedPhysicalDeviceManager()
+                ->RefreshConnectedSDLGamepads();
+        })
+        .Options(ButtonOptions().Size(Sizes::Inline));
     AddWidget(path, "Clear Devices", WIDGET_BUTTON)
+        .SameLine(true)
         .Callback([](WidgetInfo& info) {
             SohGui::mModalWindow->RegisterPopup(
                 "Clear Config",

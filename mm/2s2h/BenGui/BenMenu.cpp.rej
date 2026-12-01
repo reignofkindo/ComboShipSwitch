@@ -1,0 +1,9 @@
+diff a/mm/2s2h/BenGui/BenMenu.cpp b/mm/2s2h/BenGui/BenMenu.cpp	(rejected hunks)
+@@ -20,6 +20,7 @@
+ #include "ResolutionEditor.h"
+ #include "2s2h/Rando/Rando.h"
+ #include "build.h"
++#include "ship/port/switch/SwitchImpl.h"
+ 
+ #include <fast/Fast3dGui.h>
+ #include <fast/Fast3dWindow.h>

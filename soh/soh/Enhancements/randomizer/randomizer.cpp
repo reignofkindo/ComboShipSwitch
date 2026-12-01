@@ -31,6 +31,10 @@ extern "C" void (*gComboTriforceProgress)(int game, int fileNum);
 #include "soh/SohGui/UIWidgets.hpp"
 #include "soh/Enhancements/randomizer/trial.h"
 
+#ifdef __SWITCH__
+#include <pthread.h>
+#endif
+
 extern "C" {
 #include <variables.h>
 #include <macros.h>
@@ -945,7 +949,11 @@ RandomizerCheck Randomizer::GetCheckFromRandomizerInf(RandomizerInf randomizerIn
     return RC_UNKNOWN_CHECK;
 }
 
+#ifdef __SWITCH__
+static pthread_t randoPthread;
+#else
 std::thread randoThread;
+#endif
 
 void GenerateRandomizerImgui(std::string seed = "") {
     auto ctx = Rando::Context::GetInstance();
@@ -1008,7 +1016,24 @@ bool GenerateRandomizer(std::string seed /*= ""*/) {
     }
     WaitForRandoGeneration();
     randoGenerating = true;
+#ifdef __SWITCH__
+    pthread_attr_t attr = {};
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 0x200000); // 2MB stack for randomizer
+
+    const auto seedCopy = new std::string(seed);
+
+    pthread_create(&randoPthread, &attr, [](void* arg) -> void* {
+        const auto seedStr = static_cast<std::string*>(arg);
+        GenerateRandomizerImgui(*seedStr);
+        delete seedStr;
+        return nullptr;
+    }, seedCopy);
+
+    pthread_attr_destroy(&attr);
+#else
     randoThread = std::thread(&GenerateRandomizerImgui, seed);
+#endif
     return true;
 }
 
@@ -1016,9 +1041,16 @@ static bool locationsTabOpen = false;
 static bool tricksTabOpen = false;
 
 void WaitForRandoGeneration() {
+#ifdef __SWITCH__
+    if (randoPthread != nullptr) {
+        pthread_join(randoPthread, nullptr);
+        randoPthread = nullptr;
+    }
+#else
     if (randoThread.joinable()) {
         randoThread.join();
     }
+#endif
 }
 
 class ExtendedVanillaTableInvalidItemIdException : public std::exception {

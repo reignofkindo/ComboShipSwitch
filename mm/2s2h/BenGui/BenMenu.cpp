@@ -22,6 +22,9 @@
 #include "ResolutionEditor.h"
 #include "2s2h/Rando/Rando.h"
 #include "build.h"
+#ifdef __SWITCH__
+#include "ship/port/switch/SwitchImpl.h"
+#endif
 
 // ComboShip: MM dev-tool / viewer windows share names with OOT's in the single shared Gui registry,
 // which keys by display name and rejects duplicates. BenGui.cpp registers the MM windows with this
@@ -102,6 +105,18 @@ static const std::unordered_map<int32_t, const char*> menuThemeOptions = {
     { UIWidgets::Colors::Gray, "Gray" },
     { UIWidgets::Colors::DarkGray, "Dark Gray" },
 };
+
+#ifdef __SWITCH__
+static const std::unordered_map<int32_t, const char*> SwitchOCProfiles = {
+    { Ship::MAXIMUM, "MAXIMUM" },
+    { Ship::HIGH, "HIGH" },
+    { Ship::BOOST, "BOOST" },
+    { Ship::STOCK, "STOCK" },
+    { Ship::POWERSAVINGM1, "POWERSAVINGM1" },
+    { Ship::POWERSAVINGM2, "POWERSAVINGM2" },
+    { Ship::POWERSAVINGM3, "POWERSAVINGM3" },
+};
+#endif
 
 static const std::vector<const char*> alwaysWinDoggyraceOptions = {
     "Off",                       // ALWAYS_WIN_DOGGY_RACE_OFF
@@ -663,6 +678,16 @@ void BenMenu::AddSettings() {
                 .Min(1)
                 .Max(8)
                 .DefaultValue(1));
+#endif
+#ifdef __SWITCH__
+    AddWidget(path, "Switch performance mode", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_SWITCH_PERF_MODE)
+        .Callback([](WidgetInfo& info) {
+            Ship::Switch::ApplyOverclock();
+        })
+        .Options(ComboboxOptions().Tooltip("Sets the Switch performance mode.")
+                     .DefaultIndex(Ship::SwitchProfiles::STOCK)
+                     .ComboMap(&SwitchOCProfiles));
 #endif
 
     AddWidget(path, "Current FPS: %d", WIDGET_CVAR_SLIDER_INT)

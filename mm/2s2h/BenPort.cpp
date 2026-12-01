@@ -49,7 +49,12 @@
 #else
 #include <SDL2/SDL_scancode.h>
 #endif
+#if not defined(__SWITCH__) && not defined(__WIIU__)
 #include "Extractor/Extract.h"
+#endif
+#ifdef __SWITCH__
+#include <ship/port/switch/SwitchImpl.h>
+#endif
 // OTRTODO
 // #include <functions.h>
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
@@ -441,7 +446,9 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
             args.push_back(argv[i]);
         }
     }
+#if !defined(__SWITCH__) && !defined(__WIIU__)
     Extractor extract;
+#endif
     PromptSteps promptStep = PS_FILE_CHECK;
     bool romsFromSearch = false;
     std::atomic<size_t> extractCount = 0, totalExtract = 0;
@@ -450,27 +457,17 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     std::string dataPath = std::filesystem::absolute(Ship::Context::GetAppDirectoryPath(appShortName)).string();
     std::string file;
 
-#if defined(__SWITCH__)
-    BenGui::RegisterPopup("Outdated ROM Archives",
-                          "\x1b[2;2HYou've launched 2Ship with an old ROM O2R file."
-                          "\x1b[4;2HPlease regenerate a new ROM O2R and relaunch."
-                          "\x1b[6;2HPress the Home button to exit...",
-                          "OK", "", [&]() { exit(1); });
-#elif defined(__WIIU__)
-    BenGui::RegisterPopup("Outdated ROM Archives",
-                          "You've launched 2Ship with an old a ROM O2R file.\n\n"
-                          "Please generate a ROM O2R and relaunch.\n\n"
-                          "Press and hold the Power button to shutdown...",
-                          "OK", "", [&]() { exit(1); });
-    OSFatal();
-#endif
-
+#if !defined(__SWITCH__) && !defined(__WIIU__)
     if (!std::filesystem::exists(installPath + "/assets")) {
         BenGui::RegisterPopup("Extractor assets not found",
                               "No O2R files found. Missing 'assets/' folder needed to generate OTR file.\nPlease "
                               "re-extract them from the download or.\n\nExiting...",
                               "OK", "", [&]() { exit(1); });
     } else if (shouldRegen) {
+#else
+    if (shouldRegen) {
+#endif
+
         if (RemoveArchiveAcrossAppDirs("mm.o2r")) {
             BenGui::RegisterPopup("Outdated ROM Archive",
                                   "Your mm.o2r was created with incompatible versions of 2Ship.\nYou will "
@@ -634,6 +631,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 break;
             }
             case ES_EXTRACT: {
+#if !defined(__SWITCH__) && !defined(__WIIU__)
                 switch (promptStep) {
                     case PS_FILE_CHECK: {
                         if (!std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("mm.o2r", appShortName))) {
@@ -682,6 +680,9 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                     default:
                         break;
                 }
+#else
+                extractStep = ES_VERIFY;
+#endif
                 break;
             }
             case ES_VERIFY: {
@@ -755,7 +756,8 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
         ImGui::PopStyleColor(2);
     }
 
-#ifdef __SWITCH__
+#if defined(__SWITCH__) && !defined(COMBO_BUILD)
+    // ComboShip: the launcher owns PreInitPhase under COMBO_BUILD (see combo/ComboShip.cpp main()).
     Ship::Switch::Init(Ship::PreInitPhase);
 #elif defined(__WIIU__)
     Ship::WiiU::Init(appShortName);
@@ -791,6 +793,11 @@ void OTRGlobals::Initialize() {
 #endif
     context->InitConfiguration();
     context->InitConsoleVariables();
+#ifdef __SWITCH__
+    // Switch has no mouse, so controller-based menu navigation must be on by default
+    // or players can never reach the settings menu to enable it themselves.
+    CVarSetInteger(CVAR_IMGUI_CONTROLLER_NAV, 1);
+#endif
     auto logLevel = static_cast<spdlog::level::level_enum>(CVarGetInteger("gDeveloperTools.LogLevel", defaultLogLevel));
     context->InitLogging(logLevel, logLevel);
     Ship::Context::GetRawInstance()->GetLogger()->set_pattern("[%H:%M:%S.%e] [%s:%#] [%^%l%$] %v");
@@ -1138,9 +1145,15 @@ ArchiveVersion DetectArchiveVersion(std::string fileName, bool isO2rType) {
     return ReadPortVersionFromArchive(archivePath, isO2rType);
 }
 
+#if not defined(__SWITCH__) && not defined(__WIIU__)
 extern "C" void Messagebox_ShowErrorBox(char* title, char* body) {
     Extractor::ShowErrorBox(title, body);
 }
+#else
+extern "C" void Messagebox_ShowErrorBox(char* title, char* body) {
+    // No-op on Switch/WiiU: SDL_ShowSimpleMessageBox is not reliably supported on these platforms
+}
+#endif
 
 bool VerifyArchiveVersion(ArchiveVersion version) {
     return version.major != INT16_MAX && version.major != gBuildVersionMajor;

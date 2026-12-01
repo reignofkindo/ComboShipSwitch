@@ -410,6 +410,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
             -Wno-missing-braces
             $<$<COMPILE_LANGUAGE:C>:
                 -Werror-implicit-function-declaration
+                -Wno-int-conversion
                 -Wno-incompatible-pointer-types
             >
             $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>
@@ -596,11 +597,24 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
     find_package(SDL2)
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
+    find_package(Opus REQUIRED)
+    find_package(OpusFile REQUIRED)
+    find_package(Vorbis REQUIRED)
+    find_package(Ogg REQUIRED)
+    find_package(PNG REQUIRED)
     set(ADDITIONAL_LIBRARY_DEPENDENCIES
         "libultraship;"
         SDL2::SDL2
         -lglad
         Threads::Threads
+        Opus::opus
+        Opusfile::Opusfile
+        Vorbis::vorbisfile
+        Ogg::ogg
+        PNG::PNG
+    )
+    target_include_directories(${PROJECT_NAME} PRIVATE
+        ${DEVKITPRO}/portlibs/switch/include/opus
     )
 elseif(CMAKE_SYSTEM_NAME STREQUAL "CafeOS")
     find_package(SDL2 REQUIRED)
@@ -681,9 +695,9 @@ nx_generate_nacp(2s2h.nacp
    VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}"
 )
 
-nx_create_nro(2s2h
+nx_create_nro(2ship
     NACP 2s2h.nacp
-    ICON ${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg
+    ICON ${CMAKE_CURRENT_SOURCE_DIR}/switch/2s2hIcon.png
 )
 
 INSTALL(FILES ${CMAKE_CURRENT_BINARY_DIR}/2s2h.nro DESTINATION . COMPONENT 2s2h)

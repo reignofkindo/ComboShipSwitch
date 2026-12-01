@@ -6,6 +6,7 @@
 #include <ship/Context.h>
 #include <ship/resource/ResourceManager.h>
 #include <stb_image.h>
+#include <spdlog/spdlog.h>
 
 #include "ResourceManagerHelpers.h"
 #include "OTRGlobals.h"

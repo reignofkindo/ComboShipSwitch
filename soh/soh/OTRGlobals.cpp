@@ -95,9 +95,9 @@
 #endif
 
 #ifdef __SWITCH__
-#include <port/switch/SwitchImpl.h>
+#include <ship/port/switch/SwitchImpl.h>
 #elif defined(__WIIU__)
-#include <port/wiiu/WiiUImpl.h>
+#include <ship/port/wiiu/WiiUImpl.h>
 #include <coreinit/debug.h> // OSFatal
 #endif
 
@@ -160,6 +160,8 @@
 
 #ifdef __WIIU__
 const uint32_t defaultImGuiScale = 3;
+#elseif __SWITCH__
+const uint32_t defaultImGuiScale = 2;
 #else
 const uint32_t defaultImGuiScale = 1;
 #endif
@@ -518,6 +520,8 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     OTRVersion vanillaVersion = DetectOTRVersion("oot.o2r", false);
     OTRVersion mqVersion = DetectOTRVersion("oot-mq.o2r", true);
 
+    bool foundVanilla = std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("oot.o2r", appShortName));
+    bool foundMq = std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("oot-mq.o2r", appShortName));
     bool shouldRegen = VerifyArchiveVersion(vanillaVersion) || VerifyArchiveVersion(mqVersion);
 
     std::filesystem::path ownPath;
@@ -527,7 +531,10 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
             args.push_back(argv[i]);
         }
     }
+
+#if not defined(__SWITCH__) && not defined(__WIIU__)
     Extractor extract;
+#endif
     PromptSteps promptStep = PS_FILE_CHECK;
     bool generatedIsMQ = false;
     std::atomic<size_t> extractCount = 0, totalExtract = 0;
@@ -537,20 +544,17 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     std::string file;
 
 #if defined(__SWITCH__)
-    SohGui::RegisterPopup("Outdated ROM Archives",
-                          "\x1b[2;2HYou've launched the Ship with an old ROM O2R file."
-                          "\x1b[4;2HPlease regenerate a new ROM O2R and relaunch."
-                          "\x1b[6;2HPress the Home button to exit...",
-                          "OK", "", [&]() { exit(1); });
-#elif defined(__WIIU__)
-    SohGui::RegisterPopup("Outdated ROM Archives",
-                          "You've launched the Ship with an old a ROM O2R file.\n\n"
-                          "Please generate a ROM O2R and relaunch.\n\n"
-                          "Press and hold the Power button to shutdown...",
-                          "OK", "", [&]() { exit(1); });
-    OSFatal();
-#endif
-
+    if (!foundVanilla && !foundMq) {
+        Ship::Switch::ShowErrorApplet("Missing O2R ROM Archives\n\n"
+                  "The oot.o2r or oot-mq.o2r file is missing.\n"
+                  "Please generate a ROM O2R using the PC version, place it in the same folder as soh.nro and relaunch.");
+    }
+    else if (shouldRegen) {
+        Ship::Switch::ShowErrorApplet("Outdated ROM Archives\n\n"
+                              "Your oot.o2r or oot-mq.o2r were created with incompatible versions of SoH.\n"
+                              "Please regenerate a new ROM O2R using the PC version, place it in the same folder as soh.nro and relaunch.");
+    }
+#else
     if (!std::filesystem::exists(installPath + "/assets")) {
         SohGui::RegisterPopup("Extractor assets not found",
                               "No O2R files found. Missing 'assets/' folder needed to generate OTR file.\nPlease "
@@ -570,6 +574,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 "OK", "", [&]() { exit(1); });
         }
     }
+#endif
 
     std::shared_ptr<BS::thread_pool> threadPool = std::make_shared<BS::thread_pool>(1);
     std::optional<std::future<void>> extractionTask;
@@ -596,8 +601,8 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                     std::string msg;
 
 #if defined(__SWITCH__)
-                    msg = "\x1b[4;2HPlease re-extract it from the download.\n"
-                          "\x1b[6;2HPress the Home button to exit...";
+                    msg = "Please re-extract the soh.o2r from the Ship of Harkinian download to your folder\n"
+                          "Press the Home button to exit...";
 #elif defined(__WIIU__)
                     msg = "Please extract the soh.o2r from the Ship of Harkinian download\nto your folder.\n\nPress "
                           "and hold the power\n"
@@ -736,6 +741,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 break;
             }
             case ES_EXTRACT: {
+#if not defined(__SWITCH__) && not defined(__WIIU__)
                 switch (promptStep) {
                     case PS_FILE_CHECK: {
                         const bool ootO2RExists =
@@ -809,6 +815,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                     default:
                         break;
                 }
+#endif
                 break;
             }
             case ES_VERIFY: {
@@ -886,12 +893,6 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
         sohFast3dWindow->EndFrame();
         ImGui::PopStyleColor(2);
     }
-
-#ifdef __SWITCH__
-    Ship::Switch::Init(Ship::PreInitPhase);
-#elif defined(__WIIU__)
-    Ship::WiiU::Init(appShortName);
-#endif
 }
 
 void InitGfxDebugger() {
@@ -1062,6 +1063,7 @@ void OTRGlobals::Initialize() {
         if (!ValidHashes.contains(version)) {
 #if defined(__SWITCH__)
             SPDLOG_ERROR("Invalid OTR File!");
+            Ship::Switch::ShowErrorApplet("Wrong checksum. Attempted to load an invalid O2R file. Try regenerating.");
 #elif defined(__WIIU__)
             Ship::WiiU::ThrowInvalidOTR();
 #else
@@ -1585,7 +1587,13 @@ OTRVersion DetectOTRVersion(std::string fileName, bool isMQ) {
 }
 
 extern "C" void Messagebox_ShowErrorBox(char* title, char* body) {
+#if not defined(__SWITCH__) && not defined(__WIIU__)
     Extractor::ShowErrorBox(title, body);
+#elif defined(__SWITCH__)
+    Ship::Switch::ShowErrorApplet((std::string(title) + "\n\n" + std::string(body)).c_str());
+#elif defined(__WIIU__)
+    OSFatal((std::string(title) + "\n\n" + std::string(body)).c_str());
+#endif
 }
 
 bool VerifyArchiveVersion(OTRVersion version) {
@@ -1657,6 +1665,13 @@ extern "C" void InitOTR(int argc, char* argv[]) {
     SetAppImageHome();
 #endif
     OTRGlobals::Instance = new OTRGlobals();
+#if defined(__SWITCH__) && !defined(COMBO_BUILD)
+    // ComboShip: under COMBO_BUILD the launcher runs PreInitPhase once in main() (combo/ComboShip.cpp),
+    // since both games' boot paths would otherwise each initialize sockets/applet state.
+    Ship::Switch::Init(Ship::PreInitPhase);
+#elif defined(__WIIU__)
+    Ship::WiiU::Init(appShortName);
+#endif
     OTRGlobals::Instance->RunExtract(argc, argv);
     Combo_FinishInit();
 }
