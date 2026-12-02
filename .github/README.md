@@ -8,7 +8,7 @@
 
 ComboShip shuffles items across *both* games at once: a check in Ocarina of Time can hold a Majora's Mask item and vice versa, and one seed spans both games, which run together in one application. This fork packages that as a single Switch homebrew app (`ComboShip.nro`).
 
-Tested on hardware so far: seed generation (takes 2-3 minutes at Finalizing 100% step, music becomes glitchy), cross-game item delivery, travelling between OoT and MM in both directions, and saving and loading in both games. Not every feature has been tested on the console yet.
+Tested on hardware so far: seed generation (takes 2-3 minutes at Finalizing 100% step, music becomes glitchy while finalizing), cross-game item delivery, travelling between OoT and MM in both directions, and saving and loading in both games. Not every feature has been tested on the console yet.
 
 ## Installing
 
