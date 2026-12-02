@@ -543,7 +543,18 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     std::string dataPath = std::filesystem::absolute(Ship::Context::GetAppDirectoryPath(appShortName)).string();
     std::string file;
 
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) && defined(COMBO_BUILD)
+    if (!foundVanilla && !foundMq) {
+        Ship::Switch::ShowErrorApplet("Missing O2R ROM Archives\n\n"
+                  "The oot.o2r or oot-mq.o2r file is missing.\n"
+                  "Generate it with ComboShip on a PC, place it next to ComboShip.nro and relaunch.");
+    }
+    else if (shouldRegen) {
+        Ship::Switch::ShowErrorApplet("Outdated ROM Archives\n\n"
+                              "Your oot.o2r or oot-mq.o2r was created with an incompatible version of ComboShip.\n"
+                              "Regenerate it with a current ComboShip on a PC, place it next to ComboShip.nro and relaunch.");
+    }
+#elif defined(__SWITCH__)
     if (!foundVanilla && !foundMq) {
         Ship::Switch::ShowErrorApplet("Missing O2R ROM Archives\n\n"
                   "The oot.o2r or oot-mq.o2r file is missing.\n"
@@ -600,7 +611,11 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 } else {
                     std::string msg;
 
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) && defined(COMBO_BUILD)
+                    msg = "soh.o2r and 2ship.o2r must come from the same ComboShip build as ComboShip.nro\n"
+                          "(CI artifact \"ComboShip-port-archives\" of the same run).\n"
+                          "Press the Home button to exit...";
+#elif defined(__SWITCH__)
                     msg = "Please re-extract the soh.o2r from the Ship of Harkinian download to your folder\n"
                           "Press the Home button to exit...";
 #elif defined(__WIIU__)

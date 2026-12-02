@@ -104,6 +104,11 @@ resident at once, which the reduced applet-mode memory budget is very unlikely t
   skip it under `COMBO_BUILD`. `PostInitPhase` still runs in libultraship's `Context` init, which
   ComboShip does once.
 - App directory = working directory (hbloader sets it to the NRO's folder).
+- The bsd socket session is closed on every exit path (error exits and `exit()` from the games'
+  popups included). Leaving it open after an error exit made the *next* launch crash the console's
+  `bsdsocket` sysmodule (Atmosphère fatal 2162-0002, program 0100000000000012).
+- An outdated `mm.o2r` is reported, never deleted (2Ship's desktop flow deletes it to re-extract,
+  which can't happen on Switch).
 - File picker: reported unavailable (portable-file-dialogs spawns zenity/kdialog).
 - `comborando` (headless seed tool) is desktop-only. It's `dlopen`-based.
 

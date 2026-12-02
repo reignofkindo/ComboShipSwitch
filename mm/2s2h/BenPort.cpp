@@ -468,6 +468,15 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     if (shouldRegen) {
 #endif
 
+#if defined(__SWITCH__)
+        // No in-app extraction on Switch: deleting mm.o2r (the desktop flow below) would only destroy a
+        // file the player has to regenerate on a PC. Report it and exit instead, like soh does.
+        Ship::Switch::ShowErrorApplet("Outdated ROM Archive\n\n"
+                                      "Your mm.o2r was created with an incompatible version.\n"
+                                      "Regenerate it on a PC, place it next to the .nro and relaunch.");
+        BenGui::RegisterPopup("Outdated ROM Archive", "Regenerate mm.o2r on a PC and relaunch.\n\nExiting...",
+                              "OK", "", [&]() { exit(1); });
+#else
         if (RemoveArchiveAcrossAppDirs("mm.o2r")) {
             BenGui::RegisterPopup("Outdated ROM Archive",
                                   "Your mm.o2r was created with incompatible versions of 2Ship.\nYou will "
@@ -478,6 +487,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                                   "could not be removed automatically. Please delete it and relaunch.\n\nExiting...",
                                   "OK", "", [&]() { exit(1); });
         }
+#endif
     }
 
     std::shared_ptr<BS::thread_pool> threadPool = std::make_shared<BS::thread_pool>(1);
@@ -504,7 +514,11 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 } else {
                     std::string msg;
 
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) && defined(COMBO_BUILD)
+                    msg = "soh.o2r and 2ship.o2r must come from the same ComboShip build as ComboShip.nro\n"
+                          "(CI artifact \"ComboShip-port-archives\" of the same run).\n"
+                          "Press the Home button to exit...";
+#elif defined(__SWITCH__)
                     msg = "\x1b[4;2HPlease re-extract it from the download.\n"
                           "\x1b[6;2HPress the Home button to exit...";
 #elif defined(__WIIU__)

@@ -61,7 +61,19 @@ static void ComboTerminateHandler() {
 // order across the modules: on macOS spdlog's registry goes first, ~Context logs through a freed
 // logger, and closing the ROM extraction screen ended in a "quit unexpectedly" crash. Callers tear
 // the Context down first where they can (ComboExitEarly), so config and log are still written.
+#ifdef __SWITCH__
+// libnx (C). Declared here rather than via <switch.h>, whose u64/s64 typedefs clash with the
+// decomp's. Idempotent: bsdExit is reference-counted and does nothing once closed.
+extern "C" void socketExit(void);
+#endif
+
 [[noreturn]] static void ComboExitWithoutTeardown(int code) {
+#ifdef __SWITCH__
+    // The bsd socket session opened in main() (Switch::Init PreInitPhase) is not closed by libnx's
+    // own exit path. Leaving it open made the NEXT launch crash the console's bsdsocket sysmodule
+    // (Atmosphere fatal 2162-0002, program 0100000000000012), so close it on every exit.
+    socketExit();
+#endif
     std::cout.flush();
     std::cerr.flush();
     std::_Exit(code);
@@ -3062,6 +3074,9 @@ int main(int argc, char** argv) {
     // Once per process, before any window/context: applet-mode detection, sockets (Anchor), nxlink.
     // The games' own boot paths skip this under COMBO_BUILD (soh OTRGlobals.cpp, mm BenPort.cpp/main.c).
     Ship::Switch::Init(Ship::PreInitPhase);
+    // Also close it when a game exits through exit() - e.g. SoH/2Ship's "outdated archive" popups.
+    // On a normal shutdown libultraship's Switch::Exit() has already closed it; this is then a no-op.
+    std::atexit([] { socketExit(); });
 #endif
 
     std::set_terminate(ComboTerminateHandler);
